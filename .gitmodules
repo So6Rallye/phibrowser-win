@@ -1,4 +1,4 @@
 [submodule "phi-client-core"]
 	path = phi-client-core
-	url = ../phibrowser-client-core.git
+	url = https://github.com/phibrowser/phibrowser-client-core.git
 	branch = main
