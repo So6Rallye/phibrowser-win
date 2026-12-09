@@ -4044,6 +4044,8 @@ void PhiCoordinator::OpenDataAccount(const std::string& account_id,
   }
   // A pending Spaces/restore write belongs to the account being left.
   FlushDirtyStores();
+  // So does an open Arc migration preview.
+  PhiMigrationWindow::CloseForAccountChange();
   data_account_ = account_id;
   const std::wstring dir = PhiEnsureAccountDir(user_data_dir_, account_id);
   local_store_.Close();
@@ -5676,6 +5678,7 @@ void PhiCoordinator::RequireLogin() {
   if (PhiImportWindow* import = PhiImportWindow::Current()) {
     ::PostMessageW(import->hwnd(), WM_CLOSE, 0, 0);
   }
+  PhiMigrationWindow::CloseForAccountChange();
   OpenOnboarding(PhiOnboardingWindow::Page::kLogin);
 }
 
