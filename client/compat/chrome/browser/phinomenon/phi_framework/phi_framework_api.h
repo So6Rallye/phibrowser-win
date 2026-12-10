@@ -491,7 +491,10 @@ class PHI_ABI_INTERFACE PhiFrameworkDelegate {
                                                bool* found) {}
   // A CreateProfile finished: `profile_id` is the new profile's on-disk
   // basename, or empty when creation failed. Chromium only knows it once
-  // the profile is initialised, so this is the only place it appears.
+  // the profile is initialised, so this is the only place it appears. The
+  // profile is persisted when this fires: Local State (the profile list and
+  // the "Profile N" counter) is on disk, so data bound to the id at once
+  // survives a crash or hard exit.
   virtual void OnProfileCreated(const char* profile_id) {}
 
   // A profile finished loading and is usable: once per loaded profile at
@@ -1405,7 +1408,9 @@ class PHI_ABI_INTERFACE PhiFramework {
   // "cookies", "passwords", "extensions" — from the profile directory
   // `profile` ("" = "Default") of the installed browser `source` ("chrome",
   // "edge", "brave", "arc") into `window_id`'s profile through Chromium's
-  // importer (the fork's ImporterProxy; the Mac's importBrowserData). One
+  // importer (the fork's ImporterProxy; the Mac's importBrowserData). An
+  // entry "history_limit=<n>" (n > 0) imports only the n most recent history
+  // rows; without it every row is imported (Windows, PHI-2374). One
   // import runs at a time per profile. Asynchronous: OnImportCompleted
   // reports every accepted request, a refused one included. False when the
   // request could not be accepted at all (no such window, unknown source);

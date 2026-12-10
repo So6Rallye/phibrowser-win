@@ -3604,6 +3604,10 @@ void PhiShellWindow::NativePagesFocusContent() {
   }
 }
 
+bool PhiShellWindow::NativePagesSidebarTookKeyboard() const {
+  return sidebar_press_focus_ && shell_hwnd_ && ::GetFocus() == shell_hwnd_;
+}
+
 HWND PhiShellWindow::NativePagesContentWindow() const {
   return browsers_->content_hwnd();
 }
@@ -5968,6 +5972,12 @@ void PhiShellWindow::OnUserOpenedLinkTab(BrowserId browser,
   create(ids);
 }
 
+void PhiShellWindow::OmniboxNoteUserOpenedTab(BrowserId window, TabId tab) {
+  if (services_.window && window.valid() && tab.valid()) {
+    services_.window->RecordOpenedTab(window, tab);
+  }
+}
+
 void PhiShellWindow::OmniboxPlaceOrdinaryNewTab(BrowserId window, int index) {
   // The Mac's opensNewTabsAtTop: the destination window's sidebar layouts
   // only; Comfortable always appends, as Chromium already did.
@@ -7613,7 +7623,10 @@ void PhiShellWindow::RefreshFieldExtensions() {
         if (id && *id == kPhiSidecarExtensionId) {
           sidecar = true;  // The Chat capsule's gate.
         }
-        if (!id || !dict->FindBool("pinned").value_or(false)) {
+        // Phi's own extensions never take a slot, whatever the profile's
+        // pins say (Sidecar is the chat pane, not a toolbar icon).
+        if (!id || PhiIsBuiltInExtension(*id) ||
+            !dict->FindBool("pinned").value_or(false)) {
           continue;
         }
         FieldExtension ext;
@@ -8108,6 +8121,23 @@ void PhiShellWindow::CloseExtensionPopup() {
 
 
 
+
+void PhiShellWindow::TakeKeyboardForSidebarPress(POINT pt) {
+  const Layout layout = ComputeLayout();
+  if (!::PtInRect(&layout.sidebar, pt) || ::PtInRect(&layout.url_field, pt)) {
+    return;
+  }
+  // Only the new-tab page's field, which takes the keyboard by itself with
+  // every new tab. A web page keeps it (Chromium's tab strip leaves it there),
+  // and so does the address field, which closes on its own focus loss.
+  const HWND focus = ::GetFocus();
+  const HWND shell = shell_hwnd();
+  if (!focus || !shell || focus != native_pages_->ntp_field()) {
+    return;
+  }
+  sidebar_press_focus_ = true;
+  ::SetFocus(shell);
+}
 
 void PhiShellWindow::NoteRowPress(POINT pt) {
   int pane = -1;
@@ -13303,7 +13333,8 @@ void PhiShellWindow::PaintChrome(HDC dc,
     for (const RECT& accessory :
          {field_tools || ActiveTabShowsReader() ? layout.reader : RECT{},
           field_tools ? layout.copy_link : RECT{},
-          field_tools ? layout.site_menu : RECT{}}) {
+          field_tools ? layout.site_menu : RECT{}, layout.field_ext_strip,
+          layout.extensions}) {
       if (accessory.right > accessory.left &&
           accessory.left > layout.url_field.left &&
           accessory.left < text_right) {
@@ -13322,9 +13353,9 @@ void PhiShellWindow::PaintChrome(HDC dc,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_PATH_ELLIPSIS |
                     DT_NOPREFIX);
   }
-  // The pinned-extension icons leading the field's trailing stack: 16pt
-  // icons in 24pt slots on the radius-4 hover wash (SideAddressBar's
-  // extensionIconsStackView).
+  // The pinned-extension icons beside the Extensions button, after the
+  // hover-only slots: 16pt icons in 24pt slots on the radius-4 hover wash
+  // (SideAddressBar's extensionIconsStackView).
   if (layout.field_ext_strip.right > layout.field_ext_strip.left) {
     // The icons composite over the ground under them: the field's fill
     // inside the capsule (Performance, Balanced), the top bar's own ground
@@ -13836,6 +13867,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           self && page && ::IsWindow(page) &&
           !self->omnibox_->FieldHasFocus() &&
           !(self->sidebar_ && self->sidebar_->keyboard_focused()) &&
+          !(msg == WM_SETFOCUS && self->sidebar_press_focus_) &&
           !(msg == WM_ACTIVATE && LOWORD(wparam) == WA_INACTIVE)) {
         if (self->PageCommandBrowser() != self->active_browser_id()) {
           // A Peek is presented over the page: the keyboard goes back to the
@@ -14230,6 +14262,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           self->BeginSidecarPaneResize(pt.x);
           return 0;
         }
+        self->TakeKeyboardForSidebarPress(pt);
         self->NoteRowPress(pt);
         self->OnChromeClick(pt.x, pt.y);
         return 0;
@@ -14389,6 +14422,9 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       }
       return ::DefWindowProcW(hwnd, msg, wparam, lparam);
     case WM_KILLFOCUS:
+      if (self) {
+        self->sidebar_press_focus_ = false;
+      }
       if (self && self->sidebar_) {
         self->sidebar_->EndKeyboardFocus();
       }

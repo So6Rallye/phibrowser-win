@@ -57,6 +57,23 @@ const char* PhiImportDataTypeLabelKey(PhiImportDataType type);
 // picker, and Chromium decides what the file holds).
 std::vector<PhiImportDataType> PhiImportAvailableTypes(PhiImportSource source);
 
+// How much browsing history an import brings over (PHI-2374): the most
+// recent N rows, or 0 for all of them. The choices offer these, in order;
+// 2,000 is the default (what the importer always took before).
+inline constexpr int kPhiHistoryImportLimits[] = {2000, 10000, 0};
+inline constexpr int kPhiDefaultHistoryImportLimit = 2000;
+// True for one of kPhiHistoryImportLimits.
+bool PhiHistoryImportLimitValid(int limit);
+// The choice's label string key.
+const char* PhiHistoryImportLimitLabelKey(int limit);
+// The harness' word: "2000", "10000", "all".
+std::string PhiHistoryImportLimitToken(int limit);
+// The harness' word back; nullopt when it is none of them.
+std::optional<int> PhiHistoryImportLimitFromToken(std::string_view token);
+// The framework's data_types entry that caps the history import
+// ("history_limit=N"); empty for all, which is the framework's default.
+std::string PhiHistoryImportLimitWire(int limit);
+
 // One profile of a Chromium-family install, from its Local State.
 struct PhiChromiumProfile {
   std::string directory;  // "Default", "Profile 1"
@@ -79,6 +96,9 @@ struct PhiImportBookmark {
   std::string secondary_title;
   std::string layout;
   std::vector<PhiImportBookmark> children;
+  // Arc's item id (a split entry: the split's own id), so a migration can
+  // find what it already landed. Empty for a Chromium import.
+  std::string source_id;
 };
 
 // One Arc Space: its title, the Chromium profile directory its data lives
@@ -175,14 +195,6 @@ int PhiLandArcSpace(PhiTabStore& store,
                     const std::string& space_id,
                     const PhiArcSpace& space,
                     const std::string& arc_folder_title);
-// An Arc Space's pinned tree straight into a (new) Space's root, without
-// the "Imported From Arc" folders (the Mac's saveArcBookmarksToLocalStore
-// with landingFolder false, as its migration calls it). Returns the
-// bookmarks written.
-int PhiLandArcSpaceAtRoot(PhiTabStore& store,
-                          const std::string& profile_id,
-                          const std::string& space_id,
-                          const PhiArcSpace& space);
 // The Space root's order after an import: other folders, then the
 // imported-browser folders in the window's row order, then the rest (the
 // Mac's reorderImportedBrowserFolders).
